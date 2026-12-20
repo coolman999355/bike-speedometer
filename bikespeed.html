@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1319">
+<title>BikeSpeed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d1319;--panel:#141d27;--line:#243342;--text:#eaf1f7;--mute:#8a9bad;--sig:#46c2ff;--warm:#ffb347;--bad:#ff7f7f;--ok:#5ee0a0;
+--num:"Barlow Condensed","Arial Narrow","Helvetica Neue",system-ui,sans-serif;--body:Barlow,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 var(--body)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+.app{width:min(1040px,100% - 28px);margin:0 auto;padding:18px 0 36px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+h1{margin:0;font:700 26px/1 var(--num);letter-spacing:.04em}
+.chip{display:flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid var(--line);border-radius:99px;color:var(--mute);font-size:14px}
+.chip i{width:9px;height:9px;border-radius:50%;background:#5b6b7c}
+.chip.live{color:var(--ok);border-color:#2b5a45}.chip.live i{background:var(--ok)}
+.chip.wait{color:var(--warm);border-color:#5c4620}.chip.wait i{background:var(--warm)}
+.chip.demo{color:var(--sig);border-color:#1f4a62}.chip.demo i{background:var(--sig)}
+.top{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;align-items:start}
+.gaugeCard{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 20px 14px;transition:opacity .3s}
+.gaugeCard.stale .read{opacity:.45}
+.gauge{position:relative;width:min(100%,340px);margin:0 auto}
+.gauge svg{display:block;width:100%}
+.gauge circle{fill:none;stroke-width:16;stroke-linecap:round}
+.trk{stroke:#1f2d3b}.val{stroke:var(--sig);transition:stroke-dasharray .35s ease-out}
+.read{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:10px}
+.speed{font:700 clamp(84px,17vw,128px)/.9 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.unit{margin-top:6px;background:#1c2a38;border:1px solid var(--line);border-radius:99px;padding:4px 14px;cursor:pointer;font-weight:600;color:var(--sig)}
+.end{position:absolute;bottom:4px;font-size:13px;color:var(--mute)}.end.l{left:14%}.end.r{right:12%}
+canvas{display:block;width:100%;height:96px;margin-top:8px}
+.cap{font-size:13px;color:var(--mute);text-align:center}
+.stats{margin:0;display:grid;gap:0}
+.stats div{display:flex;justify-content:space-between;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--line)}
+.stats div:first-child{padding-top:2px}
+dt{color:var(--mute)}dd{margin:0}
+dd b{font:700 36px/1 var(--num);font-variant-numeric:tabular-nums}
+dd small{color:var(--mute);margin-left:6px;font-size:14px}
+#message{margin:18px 0 0;padding:11px 14px;border-left:3px solid var(--line);color:var(--mute);background:var(--panel);border-radius:0 10px 10px 0;min-height:46px}
+#message.good{border-color:var(--ok);color:var(--text)}#message.error{border-color:var(--bad);color:#ffc3c3}#message.warn{border-color:var(--warm);color:var(--text)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:26px}
+.ctl h2{margin:0 0 12px;font:600 20px/1 var(--num);letter-spacing:.03em}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button.b{border:1px solid var(--line);background:#1c2a38;border-radius:11px;padding:10px 16px;font-weight:600;cursor:pointer}
+button.b:hover:not(:disabled){background:#243649}button.b:disabled{opacity:.4;cursor:not-allowed}
+button.main{background:var(--sig);border-color:var(--sig);color:#04202e}button.main:hover:not(:disabled){background:#6fd0ff}
+button.warn{color:var(--bad)}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 5px}
+input,select{width:100%;background:#0f1822;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+@media(max-width:780px){.top,.ctl{grid-template-columns:1fr;gap:20px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>BikeSpeed</h1>
+    <div class="chip" id="chip"><i></i><span id="chipText">Not connected</span></div>
+  </header>
+
+  <section class="top">
+    <div class="gaugeCard stale" id="hero">
+      <div class="gauge">
+        <svg viewBox="0 0 280 280" aria-hidden="true">
+          <circle class="trk" cx="140" cy="140" r="120" stroke-dasharray="565.5 754" transform="rotate(135 140 140)"/>
+          <circle class="val" id="arc" cx="140" cy="140" r="120" stroke-dasharray="0 754" transform="rotate(135 140 140)"/>
+        </svg>
+        <div class="read" aria-live="off">
+          <div class="speed" id="speed">0.0</div>
+          <button class="unit" id="unitBtn" title="Switch units">km/h</button>
+        </div>
+        <span class="end l">0</span><span class="end r" id="topEnd">30</span>
+      </div>
+      <canvas id="trace" aria-label="Speed over the last 60 seconds"></canvas>
+      <div class="cap">Speed, last 60 seconds</div>
+    </div>
+
+    <dl class="stats">
+      <div><dt>Wheel speed</dt><dd><b id="rpm">0</b><small>rpm</small></dd></div>
+      <div><dt>Distance</dt><dd><b id="dist">0.00</b><small id="distU">km</small></dd></div>
+      <div><dt>Moving time</dt><dd><b id="time">0:00</b></dd></div>
+      <div><dt>Average speed</dt><dd><b id="avg">0.0</b><small class="su">km/h</small></dd></div>
+      <div><dt>Top speed</dt><dd><b id="max">0.0</b><small class="su">km/h</small></dd></div>
+      <div><dt>Wheel turns</dt><dd><b id="turns">0</b></dd></div>
+    </dl>
+  </section>
+
+  <p id="message" role="status">Turn on your Pico W, then press Connect. Or try the demo to preview the dashboard.</p>
+
+  <section class="ctl">
+    <div>
+      <h2>Connection</h2>
+      <div class="row">
+        <button class="b main" id="connectBtn">Connect</button>
+        <button class="b" id="disconnectBtn" disabled>Disconnect</button>
+        <button class="b" id="demoBtn">Try demo</button>
+      </div>
+      <p class="note">Works in Chrome or Edge on Android, Windows, macOS and Linux. The page must be opened from https:// or localhost. The screen stays awake while connected.</p>
+    </div>
+    <div>
+      <h2>Wheel</h2>
+      <label for="preset">Tyre size</label>
+      <select id="preset">
+        <option value="">Custom</option>
+        <option value="2.096">700×23c</option>
+        <option value="2.105">700×25c</option>
+        <option value="2.136">700×28c</option>
+        <option value="2.155">700×32c</option>
+        <option value="2.055">26×1.95</option>
+        <option value="2.288">29×2.1</option>
+      </select>
+      <label for="circ">Circumference (metres)</label>
+      <input id="circ" type="number" min="0.5" max="4" step="0.001" value="2.100">
+      <div class="row" style="margin-top:12px">
+        <button class="b main" id="applyBtn" disabled>Apply to Pico</button>
+        <button class="b warn" id="resetBtn" disabled>Reset ride</button>
+      </div>
+      <p class="note">Tyre sizes are typical values; measure one full roll for accuracy. The Pico uses 2.100 m until you apply a value. Applying or resetting clears distance.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const SVC = "12345678-1234-5678-1234-56789abcdef0";
+  const TX = "12345678-1234-5678-1234-56789abcdef1";
+  const RX = "12345678-1234-5678-1234-56789abcdef2";
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+  };
+
+  let dev = null, txC = null, rxC = null, userDisc = false, lastRx = 0, busy = false;
+  let watch = 0, demo = 0, wake = null, connectedAt = 0, warned = false;
+  let mph = store.get("unit", "kmh") === "mph";
+  const S = { max: 0, moving: 0, lastT: 0, lastDist: 0, hist: [], last: null };
+  const ZERO = { rpm: 0, speed: 0, dist: 0, rot: 0, cnt: 0 };
+
+  function msg(t, kind = "") { const m = $("message"); m.textContent = t; m.className = kind; }
+  function chip(kind, text) { $("chip").className = "chip " + kind; $("chipText").textContent = text; }
+  const live = () => !!(dev && dev.gatt && dev.gatt.connected);
+
+  function buttons() {
+    const c = live();
+    $("connectBtn").disabled = c || !!demo;
+    $("disconnectBtn").disabled = !c;
+    $("applyBtn").disabled = !c;
+    $("resetBtn").disabled = !(c || demo);
+    $("demoBtn").textContent = demo ? "Stop demo" : "Try demo";
+    $("demoBtn").disabled = c;
+  }
+
+  function resetStats() {
+    S.max = 0; S.moving = 0; S.lastT = 0; S.lastDist = 0; S.hist = []; S.last = null;
+    render(ZERO);
+  }
+
+  const fmtTime = s => {
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0");
+  };
+
+  function render(p) {
+    S.last = p;
+    const k = mph ? 0.621371 : 1;
+    const u = mph ? "mph" : "km/h";
+    const sp = Math.max(0, p.speed) * k;
+    const top = [30, 45, 60, 80, 100].find(v => S.max <= v * 0.95) || 100;
+    $("speed").textContent = sp.toFixed(1);
+    $("unitBtn").textContent = u;
+    document.querySelectorAll(".su").forEach(e => e.textContent = u);
+    $("arc").setAttribute("stroke-dasharray", (565.5 * Math.min(1, p.speed / top)).toFixed(1) + " 754");
+    $("topEnd").textContent = Math.round(top * k);
+    $("rpm").textContent = Math.max(0, p.rpm).toFixed(0);
+    $("dist").textContent = (Math.max(0, p.dist) / 1000 * k).toFixed(2);
+    $("distU").textContent = mph ? "mi" : "km";
+    $("time").textContent = fmtTime(S.moving);
+    const avg = S.moving > 5 ? (p.dist / 1000) / (S.moving / 3600) : 0;
+    $("avg").textContent = (avg * k).toFixed(1);
+    $("max").textContent = (S.max * k).toFixed(1);
+    $("turns").textContent = p.cnt.toLocaleString();
+  }
+
+  function ingest(p, src) {
+    const now = performance.now();
+    lastRx = now;
+    if (p.dist < S.lastDist - 1) { S.max = 0; S.moving = 0; S.hist = []; }
+    S.lastDist = p.dist;
+    if (S.lastT && p.speed > 0.5) S.moving += Math.min((now - S.lastT) / 1000, 3);
+    S.lastT = now;
+    S.max = Math.max(S.max, p.speed);
+    S.hist.push({ t: now, v: p.speed });
+    render(p);
+    $("hero").classList.remove("stale");
+    if (src === "demo") chip("demo", "Demo");
+    else chip("live", src === "poll" ? "Live (polling)" : "Live");
+    if (!demo) msg(src === "poll"
+      ? "Receiving data by polling once per second. Add a notify call in the Pico code for instant updates."
+      : "Receiving live data.", "good");
+  }
+
+  function decode(dv) {
+    if (dv.byteLength < 20) throw new Error(`Got ${dv.byteLength} bytes, expected 20`);
+    const p = {
+      rpm: dv.getFloat32(0, true), speed: dv.getFloat32(4, true),
+      dist: dv.getFloat32(8, true), rot: dv.getFloat32(12, true), cnt: dv.getUint32(16, true)
+    };
+    if (![p.rpm, p.speed, p.dist, p.rot].every(Number.isFinite)) throw new Error("Invalid numbers in packet");
+    return p;
+  }
+
+  function drawTrace() {
+    const c = $("trace"), r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+    if (!r.width) return;
+    if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+    const x = c.getContext("2d"), W = r.width, H = r.height, now = performance.now();
+    x.setTransform(d, 0, 0, d, 0, 0);
+    x.clearRect(0, 0, W, H);
+    S.hist = S.hist.filter(h => now - h.t < 60000);
+    x.strokeStyle = "#243342"; x.lineWidth = 1;
+    x.beginPath(); x.moveTo(0, H - .5); x.lineTo(W, H - .5); x.stroke();
+    if (S.hist.length < 2) return;
+    const top = Math.max(10, ...S.hist.map(h => h.v)) * 1.15;
+    const pt = h => [W - (now - h.t) / 60000 * W, H - 4 - h.v / top * (H - 10)];
+    x.beginPath();
+    S.hist.forEach((h, i) => { const [a, b] = pt(h); i ? x.lineTo(a, b) : x.moveTo(a, b); });
+    x.strokeStyle = "#46c2ff"; x.lineWidth = 2; x.lineJoin = "round"; x.stroke();
+    const [ea] = pt(S.hist[S.hist.length - 1]);
+    x.lineTo(ea, H); x.lineTo(pt(S.hist[0])[0], H); x.closePath();
+    x.fillStyle = "rgba(70,194,255,.12)"; x.fill();
+  }
+
+  // ---------- Bluetooth ----------
+  async function lockScreen() { try { wake = await navigator.wakeLock.request("screen"); } catch {} }
+  function unlockScreen() { try { wake && wake.release(); } catch {} wake = null; }
+
+  async function poll() {
+    if (busy || !txC || !live()) return;
+    busy = true;
+    try { ingest(decode(await txC.readValue()), "poll"); }
+    catch (e) { if (!warned) { warned = true; msg("Could not read data: " + (e.message || e), "error"); } }
+    finally { busy = false; }
+  }
+
+  function startWatch() {
+    clearInterval(watch);
+    watch = setInterval(() => {
+      if (!live()) return;
+      const age = performance.now() - lastRx;
+      if (age > 2500) poll();
+      if (performance.now() - lastRx > 3500) {
+        $("hero").classList.add("stale");
+        chip("wait", "Waiting for data");
+        if (performance.now() - connectedAt > 6000 && !warned) {
+          warned = true;
+          msg("Connected, but the Pico is not sending data. Check the Pico serial monitor and that it allows reads or notifications.", "warn");
+        }
+      }
+    }, 1000);
+  }
+
+  async function setup() {
+    const server = await dev.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    txC = await svc.getCharacteristic(TX);
+    rxC = await svc.getCharacteristic(RX);
+    txC.removeEventListener("characteristicvaluechanged", onNotify);
+    txC.addEventListener("characteristicvaluechanged", onNotify);
+    if (txC.properties.notify) {
+      try { await txC.startNotifications(); } catch (e) { msg("Notifications unavailable; polling instead.", "warn"); }
+    }
+    connectedAt = performance.now(); lastRx = 0; warned = false;
+    chip("wait", "Waiting for data");
+    msg("Connected. Waiting for the first reading…", "good");
+    buttons(); startWatch(); lockScreen();
+    poll();
+  }
+
+  function onNotify(e) {
+    try { ingest(decode(e.target.value), "notify"); } catch (err) { msg(err.message, "error"); }
+  }
+
+  async function onDrop() {
+    clearInterval(watch); txC = rxC = null; unlockScreen(); buttons();
+    if (userDisc) { chip("", "Not connected"); msg("Disconnected."); return; }
+    chip("wait", "Reconnecting");
+    for (let i = 1; i <= 5 && !userDisc; i++) {
+      msg(`Connection lost. Reconnecting (${i} of 5)…`, "warn");
+      await sleep(1200 * i);
+      try { await setup(); return; } catch {}
+    }
+    chip("", "Not connected");
+    msg("Could not reconnect. Check the Pico is powered and in range, then press Connect.", "error");
+  }
+
+  async function connect() {
+    if (!("bluetooth" in navigator)) { msg("This browser has no Web Bluetooth. Use Chrome or Edge.", "error"); return; }
+    if (demo) toggleDemo();
+    $("connectBtn").disabled = true;
+    try {
+      msg("Choose BikeSpeedometer in the Bluetooth picker…");
+      const d = await navigator.bluetooth.requestDevice({
+        filters: [{ name: "BikeSpeedometer" }], optionalServices: [SVC]
+      });
+      if (dev !== d) { dev = d; dev.addEventListener("gattserverdisconnected", onDrop); }
+      userDisc = false; resetStats();
+      msg("Connecting…");
+      await setup();
+    } catch (e) {
+      msg(e.name === "NotFoundError" ? "No device chosen. Press Connect and pick BikeSpeedometer."
+        : `${e.name || "Error"}: ${e.message || e}`, "error");
+      chip("", "Not connected");
+    }
+    buttons();
+  }
+
+  function disconnect() {
+    userDisc = true;
+    if (live()) dev.gatt.disconnect(); else onDrop();
+  }
+
+  async function send(bytes) {
+    if (!rxC) throw new Error("Not connected");
+    return rxC.writeValueWithResponse ? rxC.writeValueWithResponse(bytes) : rxC.writeValue(bytes);
+  }
+
+  async function apply() {
+    const v = Number($("circ").value);
+    if (!Number.isFinite(v) || v < 0.5 || v > 4) { msg("Enter a circumference from 0.5 to 4.0 metres.", "error"); return; }
+    try {
+      const b = new ArrayBuffer(4); new DataView(b).setFloat32(0, v, true);
+      await send(b); store.set("circ", v); resetStats();
+      msg(`Wheel circumference set to ${v.toFixed(3)} m. Ride reset.`, "good");
+    } catch (e) { msg("Could not send circumference: " + (e.message || e), "error"); }
+  }
+
+  async function resetRide() {
+    if (demo) { resetStats(); return; }
+    try { await send(new TextEncoder().encode("R")); resetStats(); msg("Ride reset.", "good"); }
+    catch (e) { msg("Could not reset: " + (e.message || e), "error"); }
+  }
+
+  function toggleDemo() {
+    if (demo) { clearInterval(demo); demo = 0; chip("", "Not connected"); msg("Demo stopped."); $("hero").classList.add("stale"); buttons(); return; }
+    if (live()) return;
+    resetStats();
+    let t = 0, dist = 0;
+    msg("Demo mode: these readings are simulated.");
+    demo = setInterval(() => {
+      t++;
+      const sp = Math.max(0, 22 + 9 * Math.sin(t / 9) + 3 * Math.sin(t / 2.3));
+      dist += sp / 3.6;
+      const n = Math.floor(dist / 2.1);
+      ingest({ rpm: sp / (2.1 * 0.06), speed: sp, dist, rot: n, cnt: n }, "demo");
+    }, 1000);
+    buttons();
+  }
+
+  // ---------- wiring ----------
+  $("connectBtn").onclick = connect;
+  $("disconnectBtn").onclick = disconnect;
+  $("demoBtn").onclick = toggleDemo;
+  $("applyBtn").onclick = apply;
+  $("resetBtn").onclick = resetRide;
+  $("unitBtn").onclick = () => { mph = !mph; store.set("unit", mph ? "mph" : "kmh"); render(S.last || ZERO); };
+  $("preset").onchange = e => { if (e.target.value) $("circ").value = e.target.value; };
+  $("circ").value = Number(store.get("circ", 2.1)).toFixed(3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && live()) lockScreen(); });
+  addEventListener("resize", drawTrace);
+  setInterval(drawTrace, 500);
+
+  render(ZERO); buttons(); drawTrace();
+  if (!window.isSecureContext) { msg("Web Bluetooth needs https:// or localhost. Open this page from one of those.", "error"); $("connectBtn").disabled = true; }
+  else if (!("bluetooth" in navigator)) { msg("This browser has no Web Bluetooth. Use Chrome or Edge. You can still try the demo.", "error"); $("connectBtn").disabled = true; }
+})();
+</script>
+</body>
+</html>
